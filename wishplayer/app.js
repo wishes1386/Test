@@ -150,7 +150,7 @@ document.addEventListener('visibilitychange', () => { log(document.hidden ? '進
 
 const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
 $('mode').textContent = standalone ? '目前：主畫面 App 模式' : '目前：瀏覽器模式（請加到主畫面後再測）';
-$('client').value = store.get('client') || '';
+$('client').value = store.get('client') || '629170265677-8dta159e77hg65g79s5s1kt343bvinri.apps.googleusercontent.com';
 $('log').textContent = store.get('log') || '';
 
 // 整頁跳轉登入回來
