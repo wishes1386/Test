@@ -3,16 +3,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="WishPlayer">
-<meta name="theme-color" content="#121212">
+<meta name="theme-color" content="#f1e6cc">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="stylesheet" href="style.css">
 <title>WishPlayer</title>
 
 <main id="login" hidden>
-  <img src="icon.png" alt="">
+  <img src="cover.jpg" alt="">
   <h1>WishPlayer</h1>
   <p>播放你雲端硬碟 good music 裡的歌和影片</p>
   <button id="signin">用 Google 登入</button>
@@ -24,7 +24,7 @@
   <section id="library">
     <div id="scroll">
       <div id="hero">
-        <div id="collage"></div>
+        <img id="banner-art" src="cover.jpg" alt="">
         <div><small class="src">Google 雲端硬碟 · 唯讀</small>
           <h1>good music</h1>
           <small id="count"></small></div>
@@ -51,7 +51,6 @@
   </section>
 
   <section id="player">
-    <div id="glow"></div>
     <header><button id="close" class="icon" aria-label="收合"></button><b>good music</b><button id="toList" class="icon" aria-label="歌單"></button></header>
     <div id="stage">
       <img id="cover" alt="">

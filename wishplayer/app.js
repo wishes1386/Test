@@ -26,14 +26,10 @@ const ICONS = {
 const icon = name => `<svg viewBox="0 0 24 24" class="${ICONS[name][1] ? 'f' : ''}"><path d="${ICONS[name][0]}"/></svg>`;
 const clock = t => !isFinite(t) || t < 0 ? '0:00' : `${t >= 3600 ? Math.floor(t / 3600) + ':' : ''}${String(Math.floor(t / 60) % 60).padStart(t >= 3600 ? 2 : 1, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
-// 沒有封面時，依檔名畫一張固定的圖：漸層、光暈、唱片紋，加上歌名第一個字
-function placeholder(name) {
-  const hue = [...name].reduce((h, c) => (h * 31 + c.codePointAt(0)) % 360, 7), h2 = (hue + 55) % 360;
-  const letter = ([...L.pretty(name)].find(c => /[\p{L}\p{N}]/u.test(c)) || '♪').toUpperCase();
-  const rings = [46, 38, 30, 22].map(r => `<circle cx="82" cy="84" r="${r}" fill="none" stroke="#fff" stroke-opacity=".13" stroke-width=".7"/>`).join('');
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="hsl(${hue},72%,58%)"/><stop offset="1" stop-color="hsl(${h2},68%,24%)"/></linearGradient><radialGradient id="l" cx=".2" cy=".15" r=".8"><stop stop-color="#fff" stop-opacity=".4"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs><path fill="url(#g)" d="M0 0h100v100H0z"/><path fill="url(#l)" d="M0 0h100v100H0z"/>${rings}<text x="50" y="50" dy=".36em" text-anchor="middle" font-family="-apple-system,'PingFang TC',sans-serif" font-size="40" font-weight="800" fill="#fff" fill-opacity=".95">${letter}</text></svg>`;
-  return { url: 'data:image/svg+xml,' + encodeURIComponent(svg), tint: `hsl(${hue},38%,30%)` };
-}
+// 沒有專輯封面時一律用這張浮世繪（鎖屏也是）
+const DEFAULT_COVER = new URL('cover.jpg', location.href).href;
+// 鎖屏封面用 data: 網址，iOS 對 blob: 網址不一定讀得到
+const dataUrl = blob => new Promise(done => { const r = new FileReader(); r.onload = () => done(r.result); r.onerror = () => done(undefined); r.readAsDataURL(blob); });
 
 /* ---------- 登入 ---------- */
 const token = () => store.get('expires', 0) > Date.now() ? localStorage.getItem('wp.token') : null;
@@ -121,7 +117,7 @@ async function scan() {
 /* ---------- 歌單 ---------- */
 const info = t => cache.get(t.id) || {};
 const nameOf = t => info(t).title || L.pretty(t.name);
-const coverOf = t => info(t).cover || placeholder(t.name).url;
+const coverOf = t => info(t).cover || DEFAULT_COVER;
 const artistOf = t => info(t).artist || (t.kind === 'video' ? '影片' : 'good music');
 
 function render() {
@@ -134,8 +130,6 @@ function render() {
     return li;
   }));
   tracks.forEach((_, i) => paintRow(i));
-  // 歌單頂部用前四首的封面拼成一張
-  $('collage').replaceChildren(...[0, 1, 2, 3].filter(i => tracks[i]).map(i => Object.assign(new Image(), { src: coverOf(tracks[i]), alt: '' })));
 }
 
 function paintRow(i) {
@@ -160,8 +154,8 @@ function fetchTrack(t) {
     const bytes = new Uint8Array(buffer), tags = t.kind === 'audio' ? L.parseId3(bytes) : {};
     entry.url = URL.createObjectURL(new Blob([buffer], { type: t.type }));
     Object.assign(entry, { title: tags.title, artist: tags.artist, lyrics: tags.lyrics });
-    if (tags.picture) entry.cover = URL.createObjectURL(new Blob([tags.picture.data], { type: tags.picture.type }));
-    else if (t.cover) entry.cover = await download(t.cover).then(b => URL.createObjectURL(new Blob([b])), () => undefined);
+    if (tags.picture) entry.cover = await dataUrl(new Blob([tags.picture.data], { type: tags.picture.type }));
+    else if (t.cover) entry.cover = await download(t.cover).then(b => dataUrl(new Blob([b], { type: 'image/jpeg' })), () => undefined);
     paintRow(tracks.indexOf(t));
     return entry;
   });
@@ -289,25 +283,14 @@ function show() {
   const t = tracks[current];
   $('mini').hidden = !t;
   if (!t) return;
-  const cover = coverOf(t), tint = placeholder(t.name).tint;
-  $('cover').src = $('miniCover').src = cover;
-  $('glow').style.backgroundImage = `url("${cover}")`;
+  $('cover').src = $('miniCover').src = coverOf(t);
   $('title').textContent = $('miniTitle').textContent = nameOf(t);
   $('sub').textContent = artistOf(t);
-  document.documentElement.style.setProperty('--tint', tint);
-  const picture = new Image();
-  picture.onload = () => {
-    const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d');
-    ctx.drawImage(picture, 0, 0, 1, 1);
-    const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
-    if (tracks[current] === t) document.documentElement.style.setProperty('--tint', `rgb(${r * .55},${g * .55},${b * .55})`);
-  };
-  picture.src = cover;
   tracks.forEach((_, i) => paintRow(i));
   drawLyrics();
   applySubtitles();
   if ('mediaSession' in navigator) {
-    navigator.mediaSession.metadata = new MediaMetadata({ title: nameOf(t), artist: artistOf(t), album: 'good music', artwork: info(t).cover ? [{ src: info(t).cover }] : [{ src: 'icon.png', sizes: '512x512', type: 'image/png' }] });
+    navigator.mediaSession.metadata = new MediaMetadata({ title: nameOf(t), artist: artistOf(t), album: 'good music', artwork: info(t).cover ? [{ src: info(t).cover }] : [{ src: DEFAULT_COVER, sizes: '768x768', type: 'image/jpeg' }] });
   }
 }
 
