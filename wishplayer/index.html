@@ -4,35 +4,75 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="WishPlayer">
+<meta name="theme-color" content="#121212">
 <link rel="manifest" href="manifest.webmanifest">
-<title>WishPlayer 實測</title>
-<style>
-body{margin:0;background:#121212;color:#fff;font:16px/1.5 -apple-system,sans-serif;padding:calc(env(safe-area-inset-top) + 16px) 16px 40px}
-h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:24px 0 8px;color:#1ed760}p{margin:4px 0;color:#bbb;font-size:14px}
-button{font:inherit;font-weight:600;border:0;border-radius:24px;padding:12px 18px;margin:6px 6px 0 0;background:#fff;color:#000}
-button:disabled{opacity:.35}input{box-sizing:border-box;width:100%;font:inherit;padding:10px;border-radius:8px;border:1px solid #444;background:#1c1c1c;color:#fff}
-audio{width:100%;margin-top:10px}pre{background:#000;border-radius:8px;padding:10px;font-size:12px;white-space:pre-wrap;word-break:break-all}
-</style>
-<h1>WishPlayer 實測頁</h1>
-<p id="mode"></p>
-<h2>先測這個（不用登入）</h2>
-<p>按下面按鈕，從「檔案」選 2 首以上的歌，再照第 2 步按播放、跳到結尾、鎖屏。</p>
-<input id="files" type="file" multiple accept="audio/*,.mp3,.m4a">
-<h2>1 · 登入 Google（之後再做）</h2>
-<input id="client" placeholder="Google 用戶端 ID" autocapitalize="off" autocorrect="off">
-<button id="redirect">登入（整頁跳轉）</button><button id="popup">登入（彈出視窗）</button>
-<p id="auth">尚未登入</p>
-<h2>2 · 鎖屏自動接下一首</h2>
-<p>載入後按播放，再按「跳到結尾前 20 秒」，立刻鎖屏。聽下一首有沒有自己接上。</p>
-<button id="load" disabled>載入 good music</button><button id="start" disabled>播放</button><button id="skip" disabled>跳到結尾前 20 秒</button>
-<p id="now"></p>
-<audio id="audio" controls playsinline></audio>
-<h2>3 · 授權到期</h2>
-<p>「模擬到期」會讓授權立刻失效。按了之後照第 2 步再鎖屏一次。也請另外放著播超過 1 小時。</p>
-<button id="expire" disabled>模擬到期</button>
-<h2>紀錄</h2>
-<button id="copy">複製紀錄</button><button id="clear">清除</button>
-<pre id="log"></pre>
-<script src="https://accounts.google.com/gsi/client" async></script>
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<title>WishPlayer</title>
+
+<main id="login" hidden>
+  <img src="icon.png" alt="">
+  <h1>WishPlayer</h1>
+  <p>播放你雲端硬碟 good music 裡的歌和影片</p>
+  <button id="signin">用 Google 登入</button>
+  <small>只讀取，不會修改或刪除你的檔案</small>
+  <small id="loginError"></small>
+</main>
+
+<div id="app" hidden>
+  <section id="library">
+    <div id="scroll">
+      <div id="hero">
+        <div id="collage"></div>
+        <div><small class="src">Google 雲端硬碟 · 唯讀</small>
+          <h1>good music</h1>
+          <small id="count"></small></div>
+      </div>
+      <div class="actions">
+        <button id="playAll" class="round green" aria-label="播放"></button>
+        <button class="icon shuffle" aria-label="隨機播放"></button>
+        <button class="icon repeat" aria-label="循環"></button>
+        <span id="chip"></span>
+      </div>
+      <button id="banner" hidden></button>
+      <p id="status"></p>
+      <ol id="rows"></ol>
+      <button id="reload" class="text">重新整理歌單</button>
+      <button id="signout" class="text">登出</button>
+    </div>
+    <div id="mini" hidden>
+      <img id="miniCover" alt="">
+      <div><b id="miniTitle"></b><small id="miniSub"></small></div>
+      <button class="icon toggle" aria-label="播放或暫停"></button>
+      <button class="icon next" aria-label="下一首"></button>
+      <i id="miniLine"></i>
+    </div>
+  </section>
+
+  <section id="player">
+    <div id="glow"></div>
+    <header><button id="close" class="icon" aria-label="收合"></button><b>good music</b><button id="toList" class="icon" aria-label="歌單"></button></header>
+    <div id="stage">
+      <img id="cover" alt="">
+      <div id="lyrics"></div>
+      <div id="videoBox"><video id="video" playsinline preload="auto"></video><div id="caption"></div></div>
+    </div>
+    <div class="title"><div><b id="title">還沒有播放</b><small id="sub">從歌單選一首</small></div>
+      <label class="switch">字幕<input type="checkbox" id="subs"><span></span></label></div>
+    <input id="seek" type="range" min="0" max="1000" value="0" aria-label="播放位置">
+    <div class="times"><small id="now">0:00</small><small id="total">0:00</small></div>
+    <div class="controls">
+      <button class="icon shuffle" aria-label="隨機播放"></button>
+      <button class="icon prev" aria-label="上一首"></button>
+      <button class="round white toggle" aria-label="播放或暫停"></button>
+      <button class="icon next" aria-label="下一首"></button>
+      <button class="icon repeat" aria-label="循環"></button>
+    </div>
+    <small id="upNext"></small>
+  </section>
+</div>
+<audio id="audio" preload="auto"></audio>
+<script src="logic.js"></script>
 <script src="app.js"></script>
 </html>
