@@ -5,6 +5,8 @@ const store = { get: k => localStorage.getItem('wp.' + k), set: (k, v) => localS
 const audio = $('audio');
 let songs = [], index = 0;
 const cache = new Map();   // song index -> Promise<blob url>
+const ready = new Map();   // song index -> 已下載好的 blob url（鎖屏時要立刻換歌用）
+let reported = false;
 
 function log(message) {
   const line = `${new Date().toLocaleTimeString('zh-TW', { hour12: false })}${document.hidden ? ' [背景]' : ''} ${message}`;
@@ -73,7 +75,7 @@ function fetchSong(i) {
   if (!cache.has(i)) {
     const job = drive(`${API}/${songs[i].id}?alt=media&supportsAllDrives=true`)
       .then(r => r.blob())
-      .then(blob => { log(`下載完成：${songs[i].name}`); return URL.createObjectURL(new Blob([blob], { type: songs[i].mimeType })); });
+      .then(blob => { log(`下載完成：${songs[i].name}`); const url = URL.createObjectURL(new Blob([blob], { type: songs[i].mimeType })); ready.set(i, url); return url; });
     job.catch(error => { cache.delete(i); log(`下載失敗：${songs[i].name}：${error.message}`); });
     cache.set(i, job);
   }
@@ -81,26 +83,29 @@ function fetchSong(i) {
 }
 
 $('load').onclick = async () => {
+  $('load').disabled = true;
+  $('now').textContent = '載入中…';
   try {
     const folders = await list("name = 'good music' and mimeType = 'application/vnd.google-apps.folder' and trashed = false");
     if (!folders.length) return log('找不到 good music 資料夾');
     songs = (await list(`'${folders[0].id}' in parents and trashed = false`)).filter(f => /\.(mp3|m4a)$/i.test(f.name));
     log(`找到 ${songs.length} 首歌`);
     if (songs.length < 2) return log('至少要 2 首歌才能測接下一首');
-    index = 0; cache.clear();
+    index = 0; cache.clear(); ready.clear();
     audio.src = await fetchSong(0);
     $('now').textContent = songs[0].name;
     $('start').disabled = $('skip').disabled = false;
     fetchSong(1).catch(() => {});
   } catch (error) { log(error.message); }
+  finally { $('load').disabled = false; }
 };
 
 $('files').onchange = async () => {
   const picked = [...$('files').files];
   if (picked.length < 2) return log('請一次選 2 首以上');
   songs = picked.map(f => ({ name: f.name }));
-  index = 0; cache.clear();
-  picked.forEach((f, i) => cache.set(i, Promise.resolve(URL.createObjectURL(f))));
+  index = 0; cache.clear(); ready.clear();
+  picked.forEach((f, i) => { ready.set(i, URL.createObjectURL(f)); cache.set(i, Promise.resolve(ready.get(i))); });
   audio.src = await fetchSong(0);
   $('now').textContent = songs[0].name;
   $('start').disabled = $('skip').disabled = false;
@@ -113,17 +118,21 @@ function started() {
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: song.name.replace(/\.\w+$/, ''), artist: 'good music' });
 }
 
-async function play(i) {
-  try {
-    const url = await fetchSong(i);
-    index = i;
+function play(i) {
+  // 已下載好就在同一個事件裡直接換歌，中間不等待：iOS 鎖屏時比較不會被擋
+  const go = url => {
+    index = i; reported = false;
     audio.src = url;
-    await audio.play();
+    const playing = audio.play();
     started();
-    log(`開始播放：${songs[i].name}`);
+    playing.then(() => log(`開始播放：${songs[i].name}`), error => log('接歌失敗：' + error.message));
     fetchSong((i + 1) % songs.length).catch(() => {});
-  } catch (error) { log('接歌失敗：' + error.message); }
+  };
+  if (ready.has(i)) go(ready.get(i));
+  else fetchSong(i).then(go, error => log('接歌失敗：' + error.message));
 }
+audio.onplaying = () => log('聲音開始');
+audio.ontimeupdate = () => { if (!reported && audio.currentTime >= 5) { reported = true; log('確實播超過 5 秒'); } };
 
 $('start').onclick = () => { audio.play().then(() => { started(); log(`開始播放：${songs[index].name}`); }, e => log('無法播放：' + e.message)); };
 $('skip').onclick = () => { if (audio.duration) { audio.currentTime = Math.max(0, audio.duration - 20); audio.play(); log('跳到結尾前 20 秒，請鎖屏'); } };
@@ -140,7 +149,7 @@ if ('mediaSession' in navigator) {
 
 $('expire').onclick = () => {
   store.set('expires', 0);
-  for (const i of [...cache.keys()]) if (i !== index) cache.delete(i);
+  for (const i of [...cache.keys()]) if (i !== index) { cache.delete(i); ready.delete(i); }
   log('已模擬授權到期（已丟掉預抓的下一首）');
   refresh();
 };
