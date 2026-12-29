@@ -95,6 +95,18 @@ $('load').onclick = async () => {
   } catch (error) { log(error.message); }
 };
 
+$('files').onchange = async () => {
+  const picked = [...$('files').files];
+  if (picked.length < 2) return log('請一次選 2 首以上');
+  songs = picked.map(f => ({ name: f.name }));
+  index = 0; cache.clear();
+  picked.forEach((f, i) => cache.set(i, Promise.resolve(URL.createObjectURL(f))));
+  audio.src = await fetchSong(0);
+  $('now').textContent = songs[0].name;
+  $('start').disabled = $('skip').disabled = false;
+  log(`從檔案選了 ${songs.length} 首`);
+};
+
 function started() {
   const song = songs[index];
   $('now').textContent = song.name;

@@ -15,7 +15,10 @@ audio{width:100%;margin-top:10px}pre{background:#000;border-radius:8px;padding:1
 </style>
 <h1>WishPlayer 實測頁</h1>
 <p id="mode"></p>
-<h2>1 · 登入 Google</h2>
+<h2>先測這個（不用登入）</h2>
+<p>按下面按鈕，從「檔案」選 2 首以上的歌，再照第 2 步按播放、跳到結尾、鎖屏。</p>
+<input id="files" type="file" multiple accept="audio/*,.mp3,.m4a">
+<h2>1 · 登入 Google（之後再做）</h2>
 <input id="client" placeholder="Google 用戶端 ID" autocapitalize="off" autocorrect="off">
 <button id="redirect">登入（整頁跳轉）</button><button id="popup">登入（彈出視窗）</button>
 <p id="auth">尚未登入</p>
