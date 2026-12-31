@@ -16,6 +16,27 @@
     return s.replace(/\s+/g, ' ').trim() || title(name);
   }
 
+  // 搜尋：每個詞都要找得到，不分大小寫和全形半形
+  function matches(query, ...texts) {
+    const flat = s => s.normalize('NFKC').toLowerCase();
+    const all = flat(texts.join(' '));
+    return flat(query).split(/\s+/).every(word => all.includes(word));
+  }
+
+  // 用歌名到歌詞庫查：去掉括號和分隔符號
+  const lyricsQuery = name => name.replace(/[(（][^)）]*[)）]/g, ' ').replace(/ [-·] |·/g, ' ').replace(/\s+/g, ' ').trim();
+
+  // 只收歌名對得上或長度幾乎一樣的結果；長度不同就不用時間軸，免得對不上
+  function pickLyrics(results, query, seconds) {
+    const flat = s => (s || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    const q = flat(query), near = r => seconds > 0 && Math.abs(r.duration - seconds) <= 5;
+    const ok = results.filter(r => (r.syncedLyrics || r.plainLyrics) && ((flat(r.trackName) && q.includes(flat(r.trackName))) || (seconds > 0 && Math.abs(r.duration - seconds) <= 2)));
+    const timed = ok.find(r => near(r) && r.syncedLyrics);
+    if (timed) return timed.syncedLyrics;
+    const best = ok.find(near) || ok[0];
+    return best ? best.plainLyrics || null : null;
+  }
+
   function decode(bytes) {
     if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes);
     if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes);
@@ -101,6 +122,6 @@
     return repeat === 'all' && list.length ? list[(next + list.length) % list.length] : null;
   }
 
-  const api = { kind, title, pretty, decode, parseLrc, lineAt, parseSrt, cueAt, parseId3, order, step };
+  const api = { kind, title, pretty, matches, lyricsQuery, pickLyrics, decode, parseLrc, lineAt, parseSrt, cueAt, parseId3, order, step };
   if (typeof module === 'object') module.exports = api; else root.Logic = api;
 })(this);

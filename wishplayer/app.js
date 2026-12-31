@@ -138,18 +138,32 @@ function render() {
     return li;
   }));
   tracks.forEach((_, i) => paintRow(i));
+  filterRows();
 }
 
 function paintRow(i) {
   const li = $('rows').children[i], t = tracks[i];
   if (!li) return;
   li.className = i === current ? 'on' : '';
+  li.dataset.n = String(i + 1).padStart(2, '0');
   const [img, box, , time] = li.children;
   if (img.src !== coverOf(t)) img.src = coverOf(t);
   box.children[0].textContent = nameOf(t);
   box.children[1].textContent = artistOf(t);
   const seconds = t.seconds || durations[t.id];
   time.textContent = seconds ? clock(seconds) : '';
+}
+
+// 只影響歌單顯示；播放順序還是整個歌單
+function filterRows() {
+  const query = $('search').value;
+  let shown = 0;
+  [...$('rows').children].forEach((li, i) => {
+    const t = tracks[i];
+    li.hidden = !L.matches(query, nameOf(t), artistOf(t), t.name);
+    if (!li.hidden) shown++;
+  });
+  $('noMatch').hidden = shown > 0 || !tracks.length;
 }
 
 /* ---------- 下載與預抓 ---------- */
@@ -247,7 +261,7 @@ function start(i, { autoplay = true, at } = {}) {
   else {
     el.removeAttribute('src');
     $('sub').textContent = '下載中…';
-    fetchTrack(t).then(go, error => { if (tracks[current] === t) $('sub').textContent = error.message; });
+    fetchTrack(t).then(go, error => { if (tracks[current] !== t) return; $('sub').textContent = error.message; lyrics = { synced: false, lines: [] }; drawLyrics(); });
   }
 }
 
@@ -262,15 +276,43 @@ async function loadExtras(t) {
   }
   let raw = info(t).lyrics;
   if (t.lrc) raw = await text(t.lrc).catch(() => raw);
+  // 字幕開著、檔案裡又沒有歌詞時，才用歌名上網找
+  if (!raw && $('subs').checked && tracks[current] === t) raw = await findLyrics(t);
   if (tracks[current] !== t) return;
   lyrics = raw ? L.parseLrc(raw) : { synced: false, lines: [] };
   drawLyrics();
 }
 
+// 比對歌詞要用歌曲長度，還沒讀到的話從下載好的檔案讀
+const lengthOf = t => durations[t.id] || t.seconds || new Promise(done => {
+  const probe = new Audio();
+  probe.preload = 'metadata';
+  probe.onloadedmetadata = () => done(probe.duration);
+  probe.onerror = () => done(0);
+  setTimeout(done, 5000, 0);
+  probe.src = info(t).url || '';
+});
+
+// LRCLIB：公開的免費歌詞庫。找到的存在手機裡，下次不用再查
+async function findLyrics(t) {
+  const saved = store.get('lyrics', {});
+  if (saved[t.id] !== undefined) return saved[t.id];
+  const query = L.lyricsQuery(info(t).title ? `${info(t).title} ${info(t).artist || ''}` : L.pretty(t.name));
+  try {
+    const response = await fetch('https://lrclib.net/api/search?q=' + encodeURIComponent(query));
+    if (!response.ok) return '';
+    const found = L.pickLyrics(await response.json(), query, await lengthOf(t)) || '';
+    const all = store.get('lyrics', {});
+    all[t.id] = found;
+    store.set('lyrics', all);
+    return found;
+  } catch { return ''; }
+}
+
 function drawLyrics() {
   const box = $('lyrics');
   box.className = lyrics && !lyrics.synced ? 'plain' : '';
-  const rows = !lyrics ? ['正在找歌詞…'] : lyrics.lines.length ? lyrics.lines.map(l => l.text || '♪') : ['找不到歌詞（放一個同名的 .lrc 檔就會顯示）'];
+  const rows = !lyrics ? ['正在找歌詞…'] : lyrics.lines.length ? lyrics.lines.map(l => l.text || '♪') : ['找不到這首歌的歌詞'];
   box.replaceChildren(...rows.map((text, i) => {
     const p = document.createElement('p');
     p.textContent = text;
@@ -409,12 +451,19 @@ $('close').onclick = $('toList').onclick = () => document.body.classList.remove(
 $('mini').onclick = () => document.body.classList.add('open');
 $('video').onclick = toggle;
 $('subs').checked = store.get('subs', false);
-$('subs').onchange = () => { store.set('subs', $('subs').checked); applySubtitles(); };
+$('subs').onchange = () => {
+  store.set('subs', $('subs').checked);
+  applySubtitles();
+  const t = tracks[current];
+  if ($('subs').checked && t?.kind === 'audio' && lyrics && !lyrics.lines.length) { lyrics = null; drawLyrics(); loadExtras(t); }
+};
 $('seek').oninput = () => { dragging = true; $('now').textContent = clock($('seek').value / 1000 * el.duration); $('seek').style.setProperty('--p', $('seek').value / 10 + '%'); };
 $('seek').onchange = () => { dragging = false; if (el.duration) el.currentTime = $('seek').value / 1000 * el.duration; };
 $('signin').onclick = () => signIn();
 $('banner').onclick = relogin;
 $('reload').onclick = scan;
+$('search').oninput = filterRows;
+$('search').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
 $('signout').onclick = () => {
   el.pause();
   Object.keys(localStorage).filter(k => k.startsWith('wp.')).forEach(k => localStorage.removeItem(k));

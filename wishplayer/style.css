@@ -32,9 +32,9 @@ h1{font-size:25px;letter-spacing:1px;margin:2px 0;white-space:nowrap}
 #status{color:var(--sub);font-size:13px}
 
 /* 歌單：方格 */
-#rows{list-style:none;counter-reset:n;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid var(--line);border-left:1px solid var(--line)}
-#rows li{counter-increment:n;display:grid;grid-template-columns:1fr auto;grid-template-rows:auto 1fr auto;gap:8px 6px;aspect-ratio:1;padding:10px;background:var(--card);border-right:1px solid var(--line);border-bottom:1px solid var(--line);cursor:pointer;overflow:hidden}
-#rows li:before{content:counter(n,decimal-leading-zero);font:600 19px/1 "Hiragino Mincho ProN",serif;color:var(--shu);grid-area:1/1}
+#rows{list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid var(--line);border-left:1px solid var(--line)}
+#rows li{display:grid;grid-template-columns:1fr auto;grid-template-rows:auto 1fr auto;gap:8px 6px;aspect-ratio:1;padding:10px;background:var(--card);border-right:1px solid var(--line);border-bottom:1px solid var(--line);cursor:pointer;overflow:hidden}
+#rows li:before{content:attr(data-n);font:600 19px/1 "Hiragino Mincho ProN",serif;color:var(--shu);grid-area:1/1}
 #rows img{grid-area:1/2;width:56px;height:56px;object-fit:cover;border:1px solid var(--line)}
 #rows div{grid-area:2/1/3/3;min-height:0;align-self:end}
 #rows b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;font-size:15px;line-height:1.35}
@@ -92,3 +92,6 @@ body.video #videoBox{display:flex}body.video #cover{display:none}
   #player{position:relative;flex:1;min-width:0;transform:none;visibility:visible;border:1px solid var(--line);padding:18px 48px}
   .white{width:84px;height:84px}
 }
+#search{-webkit-appearance:none;appearance:none;width:100%;font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:0;padding:11px 12px;margin-bottom:12px;-webkit-user-select:text;user-select:text}
+#search:focus{outline:1px solid var(--shu);border-color:var(--shu)}
+#noMatch{color:var(--sub);padding:8px 0}

@@ -52,3 +52,18 @@ test('pretty title drops upload noise but never goes empty', () => {
   assert.equal(L.pretty('【動態歌詞】.mp3'), '【動態歌詞】');
   assert.equal(L.pretty('晴天.mp3'), '晴天');
 });
+test('search matches every word, ignoring case and width', () => {
+  assert.ok(L.matches('stay punch', '펀치 - Stay With Me', 'PUNCH.mp3'));
+  assert.ok(L.matches('ＡＢＣ', 'abc'));
+  assert.ok(L.matches('  ', 'anything'));
+  assert.ok(!L.matches('孫露 晴天', '小小的太陽 · 孫露'));
+});
+test('lyrics search terms and picking the right result', () => {
+  assert.equal(L.lyricsQuery('小小的太陽 · 孫露'), '小小的太陽 孫露');
+  assert.equal(L.lyricsQuery('찬열, 펀치 (CHANYEOL, PUNCH) - Stay With Me'), '찬열, 펀치 Stay With Me');
+  const hit = (trackName, duration, syncedLyrics, plainLyrics = 'p') => ({ trackName, duration, syncedLyrics, plainLyrics });
+  assert.equal(L.pickLyrics([hit('別的歌', 100, '[00:01]x')], '晴天', 200), null, 'wrong song');
+  assert.equal(L.pickLyrics([hit('晴天', 250, '[00:01]long'), hit('晴天', 201, '[00:01]right')], '晴天 周', 200), '[00:01]right');
+  assert.equal(L.pickLyrics([hit('晴天', 250, '[00:01]long', '只有文字')], '晴天', 200), '只有文字', 'different length: no timing');
+  assert.equal(L.pickLyrics([hit('晴天', 200, null, null)], '晴天', 200), null);
+});
