@@ -35,21 +35,29 @@ const dataUrl = blob => new Promise(done => { const r = new FileReader(); r.onlo
 const token = () => store.get('expires', 0) > Date.now() ? localStorage.getItem('wp.token') : null;
 const signedIn = () => !!localStorage.getItem('wp.token');
 
-function signIn() {
+// silent：不顯示任何畫面，直接向 Google 換新授權；不行的話 Google 會帶錯誤回來
+function signIn(silent) {
   savePosition();
   const state = crypto.getRandomValues(new Uint32Array(4)).join('-');
   localStorage.setItem('wp.oauth', state);
-  location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({
-    client_id: CLIENT_ID, redirect_uri: location.origin + location.pathname, response_type: 'token', scope: SCOPE, state,
-  });
+  const params = new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: location.origin + location.pathname, response_type: 'token', scope: SCOPE, state });
+  if (silent) { params.set('prompt', 'none'); store.set('silentAt', Date.now()); }
+  const email = store.get('email', null);
+  if (email) params.set('login_hint', email);
+  location.href = 'https://accounts.google.com/o/oauth2/v2/auth?' + params;
 }
+
+// 上次自動換授權失敗就不再試（避免一直跳轉），改用一般登入
+const canRenew = () => !store.get('noSilent', false) && Date.now() - store.get('silentAt', 0) > 120000;
+const relogin = () => signIn(canRenew());
 
 function finishSignIn() {
   const hash = new URLSearchParams(location.hash.slice(1));
   if (!hash.has('access_token') && !hash.has('error')) return;
   history.replaceState(null, '', location.pathname);
   if (hash.get('state') !== localStorage.getItem('wp.oauth')) return void ($('loginError').textContent = '登入回應不符，請再試一次');
-  if (hash.has('error')) return void ($('loginError').textContent = '登入沒有完成');
+  if (hash.has('error')) { store.set('noSilent', true); return void ($('loginError').textContent = '登入沒有完成'); }
+  store.set('noSilent', false);
   localStorage.setItem('wp.token', hash.get('access_token'));
   store.set('expires', Date.now() + (Number(hash.get('expires_in')) - 60) * 1000);
 }
@@ -126,7 +134,7 @@ function render() {
   $('rows').replaceChildren(...tracks.map((t, i) => {
     const li = document.createElement('li');
     li.innerHTML = '<img alt="" loading="lazy"><div><b></b><small></small></div><i class="eq"><i></i><i></i><i></i></i><small></small>';
-    li.onclick = () => { start(i); document.body.classList.add('open'); };
+    li.onclick = () => { if (needsLogin(i)) return; start(i); document.body.classList.add('open'); };
     return li;
   }));
   tracks.forEach((_, i) => paintRow(i));
@@ -294,7 +302,18 @@ function show() {
   }
 }
 
+// 授權過期、歌又還沒下載好時，使用者一點就直接去重新登入（自動接歌不會跳轉）
+function needsLogin(i) {
+  const t = tracks[i];
+  if (!t || token() || cache.get(t.id)?.url) return false;
+  relogin();
+  store.set('last', { id: t.id, at: 0 });
+  return true;
+}
+
 function toggle() {
+  const target = current < 0 ? order[0] : current;
+  if ((current < 0 || !el.getAttribute('src')) && needsLogin(target)) return;
   if (current < 0) return tracks.length && start(order[0]);
   if (!el.getAttribute('src')) return start(current, { at: resumeAt });
   if (el.paused) { wantPlay = true; play(); } else { wantPlay = false; el.pause(); }
@@ -304,7 +323,7 @@ function skip(direction) {
   if (current < 0) return;
   if (direction < 0 && el.currentTime > 3) return void (el.currentTime = 0);
   const i = L.step(order, current, direction, repeat === 'off' ? 'off' : 'all');
-  if (i !== null) start(i, { at: 0 });
+  if (i !== null && !needsLogin(i)) start(i, { at: 0 });
 }
 
 function savePosition() {
@@ -383,7 +402,7 @@ all('.prev').forEach(b => { b.innerHTML = icon('prev'); b.onclick = () => skip(-
 all('.shuffle').forEach(b => { b.onclick = () => { shuffle = !shuffle; store.set('shuffle', shuffle); reorder(); paintModes(); if (current >= 0) prefetch(); }; });
 all('.repeat').forEach(b => { b.onclick = () => { repeat = { off: 'all', all: 'one', one: 'off' }[repeat]; store.set('repeat', repeat); paintModes(); if (current >= 0) prefetch(); }; });
 $('playAll').innerHTML = icon('play');
-$('playAll').onclick = () => { if (!tracks.length) return; current = -1; const i = shuffle ? Math.floor(Math.random() * tracks.length) : 0; current = i; reorder(); start(i, { at: 0 }); };
+$('playAll').onclick = () => { if (!tracks.length) return; const i = shuffle ? Math.floor(Math.random() * tracks.length) : 0; if (needsLogin(i)) return; current = i; reorder(); start(i, { at: 0 }); };
 $('close').innerHTML = icon('close');
 $('toList').innerHTML = icon('list');
 $('close').onclick = $('toList').onclick = () => document.body.classList.remove('open');
@@ -393,7 +412,8 @@ $('subs').checked = store.get('subs', false);
 $('subs').onchange = () => { store.set('subs', $('subs').checked); applySubtitles(); };
 $('seek').oninput = () => { dragging = true; $('now').textContent = clock($('seek').value / 1000 * el.duration); $('seek').style.setProperty('--p', $('seek').value / 10 + '%'); };
 $('seek').onchange = () => { dragging = false; if (el.duration) el.currentTime = $('seek').value / 1000 * el.duration; };
-$('signin').onclick = $('banner').onclick = signIn;
+$('signin').onclick = () => signIn();
+$('banner').onclick = relogin;
 $('reload').onclick = scan;
 $('signout').onclick = () => {
   el.pause();
@@ -409,7 +429,9 @@ if ('mediaSession' in navigator) {
   on('previoustrack', () => skip(-1));
   on('seekto', e => { el.currentTime = e.seekTime; });
 }
-document.addEventListener('visibilitychange', () => { savePosition(); if (!document.hidden) checkExpiry(); });
+// 回到 App 時授權過期就自動換新；正在播歌時不跳轉，免得音樂中斷
+const renewIfIdle = () => { if (checkExpiry() && el.paused && navigator.onLine && canRenew()) signIn(true); };
+document.addEventListener('visibilitychange', () => { savePosition(); if (!document.hidden && signedIn()) renewIfIdle(); });
 addEventListener('pagehide', savePosition);
 
 /* ---------- 啟動 ---------- */
@@ -426,6 +448,10 @@ if (signedIn()) {
   reorder();
   render();
   if (current >= 0) start(current, { autoplay: false, at: last.at });
-  if (!checkExpiry()) scan();
+  if (!checkExpiry()) {
+    scan();
+    // 記住帳號，下次自動登入時 Google 才知道用哪一個
+    if (!store.get('email', null)) drive('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)').then(r => r.json()).then(d => store.set('email', d.user.emailAddress)).catch(() => {});
+  } else renewIfIdle();
   setInterval(checkExpiry, 30000);
 }
